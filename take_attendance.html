@@ -1,0 +1,404 @@
+{% extends "base.html" %}
+{% block title %}Take Attendance{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1>🎥 Take Attendance</h1>
+    <p>Fill in the session details, then scan faces to mark attendance</p>
+</div>
+
+<!-- Step 1: Session Form -->
+<div class="card" id="step1-card">
+    <div class="card-header"><h2>📝 Step 1: Session Details</h2></div>
+    <div class="card-body">
+        <div class="form-grid">
+            <div class="form-group">
+                <label>Teacher Name</label>
+                <input type="text" id="teacher-name" value="{{ current_user.name }}" placeholder="Teacher name">
+            </div>
+            <div class="form-group">
+                <label>Subject</label>
+                <select id="subject-select" onchange="fillSubjectDetails()">
+                    <option value="">Select Subject</option>
+                    {% for sub in subjects %}
+                    <option value="{{ sub.name }}" data-course="{{ sub.course }}" data-year="{{ sub.year }}">{{ sub.name }} ({{ sub.course }}, {{ sub.year }})</option>
+                    {% endfor %}
+                    <option value="__custom__">Other / Custom</option>
+                </select>
+            </div>
+            <div class="form-group" id="custom-subject-group" style="display:none">
+                <label>Custom Subject Name</label>
+                <input type="text" id="custom-subject" placeholder="Enter subject name">
+            </div>
+            <div class="form-group">
+                <label>Course</label>
+                <select id="course-select">
+                    <option value="">Select Course</option>
+                    <option value="BCA">BCA</option>
+                    <option value="BSc">BSc</option>
+                    <option value="BCom">BCom</option>
+                    <option value="BBA">BBA</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Year</label>
+                <select id="year-select">
+                    <option value="">Select Year</option>
+                    <option value="1st">1st Year</option>
+                    <option value="2nd">2nd Year</option>
+                    <option value="3rd">3rd Year</option>
+                </select>
+            </div>
+        </div>
+        <button class="btn-primary" onclick="proceedToScan()">Continue to Face Scan →</button>
+    </div>
+</div>
+
+<!-- Step 2: Face Scan -->
+<div class="card" id="step2-card" style="display:none">
+    <div class="card-header">
+        <h2>📸 Step 2: Scan Faces</h2>
+        <div class="session-badge" id="session-info"></div>
+    </div>
+    <div class="card-body">
+        <div class="scan-layout">
+            <div class="webcam-side">
+                <div class="webcam-container">
+                    <video id="video" autoplay playsinline></video>
+                    <div class="scan-line" id="scan-line"></div>
+                </div>
+                <div class="btn-row">
+                    <button id="start-cam-btn" class="btn-primary" onclick="startCamera()">📷 Start Camera</button>
+                    <button id="scan-btn" class="btn-secondary" onclick="scanFace()" disabled>🔍 Scan Face</button>
+                    <button id="auto-scan-btn" class="btn-secondary" onclick="toggleAutoScan()" disabled>🔄 Auto Scan</button>
+                </div>
+                <div id="scan-status" class="status-msg"></div>
+            </div>
+
+            <div class="results-side">
+                <div class="results-header">
+                    <h3>✅ Recognized Students</h3>
+                    <span class="badge badge-green" id="present-count-badge">0 Present</span>
+                </div>
+                <div id="recognized-list" class="student-list">
+                    <p class="empty-hint">No students recognized yet. Start scanning...</p>
+                </div>
+
+                <div class="manual-section">
+                    <h4>➕ Mark Manually</h4>
+                    <input type="text" id="manual-search" placeholder="Search student name..." oninput="searchStudents()" autocomplete="off">
+                    <div id="manual-results" class="manual-results"></div>
+                </div>
+
+                <div class="submit-section">
+                    <div class="attendance-summary" id="summary"></div>
+                    <button class="btn-success btn-full" onclick="submitAttendance()" id="submit-btn">
+                        ✅ Submit Attendance
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Step 3: Result -->
+<div class="card" id="step3-card" style="display:none">
+    <div class="card-header"><h2>🎉 Attendance Submitted</h2></div>
+    <div class="card-body" id="result-body"></div>
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+let stream = null;
+let presentIds = new Set();
+let sessionData = {};
+let autoInterval = null;
+let allStudents = [];   // populated once by loadAllStudents()
+
+/* ─── Step 1 helpers ─── */
+function fillSubjectDetails() {
+    const sel = document.getElementById('subject-select');
+    const opt = sel.options[sel.selectedIndex];
+    const isCustom = sel.value === '__custom__';
+    document.getElementById('custom-subject-group').style.display = isCustom ? 'block' : 'none';
+    if (!isCustom && opt.dataset.course) {
+        document.getElementById('course-select').value = opt.dataset.course;
+        document.getElementById('year-select').value   = opt.dataset.year;
+    }
+}
+
+function proceedToScan() {
+    const teacherName = document.getElementById('teacher-name').value.trim();
+    const subjectSel  = document.getElementById('subject-select').value;
+    const subjectName = subjectSel === '__custom__'
+        ? document.getElementById('custom-subject').value.trim()
+        : subjectSel;
+    const course = document.getElementById('course-select').value;
+    const year   = document.getElementById('year-select').value;
+
+    if (!teacherName || !subjectName || !course || !year) {
+        alert('Please fill in all fields before proceeding.');
+        return;
+    }
+
+    sessionData = { teacherName, subjectName, course, year };
+    document.getElementById('session-info').textContent = `${subjectName} — ${course} ${year}`;
+    document.getElementById('step1-card').style.display = 'none';
+    document.getElementById('step2-card').style.display = 'block';
+
+    // Load students for manual marking
+    loadAllStudents(course, year);
+}
+
+/* ─── Load students from API ─── */
+async function loadAllStudents(course, year) {
+    try {
+        const res  = await fetch(`/attendance/api/students?course=${encodeURIComponent(course)}&year=${encodeURIComponent(year)}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        allStudents = data.students || [];
+        setScanStatus(`Loaded ${allStudents.length} students for manual marking.`, 'info');
+    } catch (e) {
+        console.error('Could not load students for manual marking:', e);
+        setScanStatus('Could not load student list. Manual marking may be limited.', 'warning');
+        allStudents = [];
+    }
+}
+
+/* ─── Camera ─── */
+async function startCamera() {
+    try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' } });
+        document.getElementById('video').srcObject = stream;
+        document.getElementById('scan-btn').disabled      = false;
+        document.getElementById('auto-scan-btn').disabled = false;
+        document.getElementById('start-cam-btn').disabled = true;
+        document.getElementById('scan-line').style.display = 'block';
+        setScanStatus('Camera ready. Click Scan Face or use Auto Scan.', 'info');
+    } catch (e) {
+        setScanStatus('Camera error: ' + e.message, 'error');
+    }
+}
+
+/* ─── Face scan ─── */
+async function scanFace() {
+    const video  = document.getElementById('video');
+    const canvas = document.createElement('canvas');
+    canvas.width  = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext('2d').drawImage(video, 0, 0);
+    const frame = canvas.toDataURL('image/jpeg', 0.8);
+
+    setScanStatus('🔍 Scanning...', 'info');
+
+    try {
+        const res  = await fetch('/attendance/api/recognize', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ frame })
+        });
+        const data = await res.json();
+
+        if (data.recognized && data.recognized.length > 0) {
+            data.recognized.forEach(s => {
+                if (!presentIds.has(s.id)) {
+                    presentIds.add(s.id);
+                    addRecognizedStudent(s);
+                }
+            });
+            setScanStatus(`✅ Recognized ${data.recognized.length} face(s) this scan.`, 'success');
+        } else {
+            setScanStatus(data.message || '👤 No registered faces detected.', 'warning');
+        }
+        updateSummary();
+    } catch (e) {
+        setScanStatus('Error: ' + e.message, 'error');
+    }
+}
+
+/* ─── Add student card to the list ─── */
+function addRecognizedStudent(s) {
+    const list  = document.getElementById('recognized-list');
+    const empty = list.querySelector('.empty-hint');
+    if (empty) empty.remove();
+
+    const el = document.createElement('div');
+    el.className = 'student-item student-present';
+    el.id = `student-${s.id}`;
+    el.innerHTML = `
+        <div class="student-avatar">${s.name[0].toUpperCase()}</div>
+        <div class="student-details">
+            <div class="student-name">${s.name}</div>
+            <div class="student-meta">${s.course} — ${s.year}</div>
+        </div>
+        <div class="student-status">✅ Present</div>
+        <button class="btn-remove" onclick="removeStudent(${s.id}, '${escapeAttr(s.name)}')">✕</button>
+    `;
+    list.appendChild(el);
+    document.getElementById('present-count-badge').textContent = `${presentIds.size} Present`;
+}
+
+function escapeAttr(str) {
+    return str.replace(/'/g, "\\'");
+}
+
+function removeStudent(id, name) {
+    presentIds.delete(id);
+    const el = document.getElementById(`student-${id}`);
+    if (el) el.remove();
+    document.getElementById('present-count-badge').textContent = `${presentIds.size} Present`;
+    updateSummary();
+    setScanStatus(`${name} removed from attendance.`, 'info');
+}
+
+/* ─── Auto scan toggle ─── */
+function toggleAutoScan() {
+    const btn = document.getElementById('auto-scan-btn');
+    if (autoInterval) {
+        clearInterval(autoInterval);
+        autoInterval = null;
+        btn.textContent = '🔄 Auto Scan';
+        btn.classList.remove('btn-danger');
+    } else {
+        btn.textContent = '⏹ Stop Auto';
+        btn.classList.add('btn-danger');
+        autoInterval = setInterval(scanFace, 2000);
+    }
+}
+
+/* ─── Manual search (FIX) ─── */
+function searchStudents() {
+    const query     = document.getElementById('manual-search').value.trim().toLowerCase();
+    const container = document.getElementById('manual-results');
+
+    if (!query) {
+        container.innerHTML = '';
+        return;
+    }
+
+    if (allStudents.length === 0) {
+        container.innerHTML = '<div class="manual-result disabled">Student list not loaded yet. Please wait...</div>';
+        return;
+    }
+
+    const matches = allStudents.filter(s =>
+        s.name.toLowerCase().includes(query)
+    );
+
+    if (matches.length === 0) {
+        container.innerHTML = '<div class="manual-result disabled">No students found</div>';
+        return;
+    }
+
+    container.innerHTML = matches.slice(0, 8).map(s => {
+        const alreadyMarked = presentIds.has(s.id);
+        return `
+            <div class="manual-result ${alreadyMarked ? 'already-present' : ''}"
+                 onclick="${alreadyMarked ? '' : `markManually(${s.id}, '${escapeAttr(s.name)}', '${escapeAttr(s.course)}', '${escapeAttr(s.year)}')`}"
+                 style="${alreadyMarked ? 'cursor:default;opacity:0.6;' : 'cursor:pointer;'}">
+                <span>${s.name}</span>
+                <span style="font-size:0.85em;color:#888;">${s.course} — ${s.year}</span>
+                ${alreadyMarked ? '<span style="color:green;font-size:0.8em;">✅ Already marked</span>' : ''}
+            </div>`;
+    }).join('');
+}
+
+/* ─── Mark student manually (FIX) ─── */
+function markManually(id, name, course, year) {
+    if (presentIds.has(id)) {
+        setScanStatus(`${name} is already marked present.`, 'warning');
+        return;
+    }
+
+    presentIds.add(id);
+    addRecognizedStudent({ id, name, course, year });
+    updateSummary();
+
+    // Clear the search box and results
+    document.getElementById('manual-search').value = '';
+    document.getElementById('manual-results').innerHTML = '';
+
+    setScanStatus(`✅ ${name} marked present manually.`, 'success');
+}
+
+/* ─── Summary bar ─── */
+function updateSummary() {
+    document.getElementById('summary').innerHTML = `
+        <div class="summary-stat">
+            <span class="s-label">Present</span>
+            <span class="s-val green">${presentIds.size}</span>
+        </div>
+    `;
+}
+
+/* ─── Submit attendance ─── */
+async function submitAttendance() {
+    if (!confirm(`Submit attendance? ${presentIds.size} students marked present.`)) return;
+
+    const btn = document.getElementById('submit-btn');
+    btn.disabled    = true;
+    btn.textContent = 'Submitting...';
+
+    try {
+        const res  = await fetch('/attendance/api/submit', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                teacher_name: sessionData.teacherName,
+                subject_name: sessionData.subjectName,
+                course:       sessionData.course,
+                year:         sessionData.year,
+                present_ids:  Array.from(presentIds)
+            })
+        });
+        const data = await res.json();
+
+        if (stream)       { stream.getTracks().forEach(t => t.stop()); }
+        if (autoInterval) { clearInterval(autoInterval); }
+
+        document.getElementById('step2-card').style.display = 'none';
+        document.getElementById('step3-card').style.display = 'block';
+
+        const emailSent = data.email_results ? data.email_results.filter(e => e.sent).length : 0;
+        document.getElementById('result-body').innerHTML = `
+            <div class="result-grid">
+                <div class="result-stat green">
+                    <div class="result-val">${data.present_count}</div>
+                    <div class="result-label">Present</div>
+                </div>
+                <div class="result-stat red">
+                    <div class="result-val">${data.absent_count}</div>
+                    <div class="result-label">Absent</div>
+                </div>
+                <div class="result-stat blue">
+                    <div class="result-val">${data.total}</div>
+                    <div class="result-label">Total</div>
+                </div>
+                <div class="result-stat purple">
+                    <div class="result-val">${emailSent}</div>
+                    <div class="result-label">Emails Sent</div>
+                </div>
+            </div>
+            <p style="margin-top:20px;color:#6b7280;">
+                📧 Absence notifications sent to ${data.absent_count} student(s).
+            </p>
+            <div class="btn-row" style="margin-top:20px">
+                <a href="/attendance/take" class="btn-primary">Take Another</a>
+                <a href="/teacher/reports" class="btn-secondary">View Reports</a>
+            </div>
+        `;
+    } catch (e) {
+        setScanStatus('Submission failed: ' + e.message, 'error');
+        btn.disabled    = false;
+        btn.textContent = '✅ Submit Attendance';
+    }
+}
+
+/* ─── Utility ─── */
+function setScanStatus(msg, type) {
+    const el = document.getElementById('scan-status');
+    el.textContent = msg;
+    el.className   = 'status-msg status-' + type;
+}
+</script>
+{% endblock %}

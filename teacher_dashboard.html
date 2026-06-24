@@ -1,0 +1,421 @@
+{% extends "base.html" %}
+{% block title %}Teacher Dashboard{% endblock %}
+{% block content %}
+<div class="page-header" style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:.8rem;">
+    <div>
+        <h1>👩‍🏫 Teacher Dashboard</h1>
+        <p>{{ today }} — Welcome, {{ current_user.name }}</p>
+    </div>
+    <a href="{{ url_for('auth.change_password') }}"
+       style="display:inline-flex; align-items:center; gap:.4rem; padding:.55rem 1.1rem; background:#6366f1; color:#fff; border-radius:8px; text-decoration:none; font-size:.9rem; font-weight:600; white-space:nowrap;">
+        🔒 Change Password
+    </a>
+</div>
+
+<!-- ── Stats ── -->
+<div class="stats-grid">
+    <div class="stat-card stat-blue">
+        <div class="stat-icon">👥</div>
+        <div class="stat-info">
+            <div class="stat-value">{{ total_students }}</div>
+            <div class="stat-label">Total Students</div>
+        </div>
+    </div>
+    <div class="stat-card stat-purple">
+        <div class="stat-icon">📚</div>
+        <div class="stat-info">
+            <div class="stat-value">{{ subjects|length }}</div>
+            <div class="stat-label">Subjects</div>
+        </div>
+    </div>
+    <div class="stat-card stat-green">
+        <div class="stat-icon">✅</div>
+        <div class="stat-info">
+            <div class="stat-value">{{ today_present }}</div>
+            <div class="stat-label">Present Today</div>
+        </div>
+    </div>
+    <div class="stat-card stat-red">
+        <div class="stat-icon">❌</div>
+        <div class="stat-info">
+            <div class="stat-value">{{ today_absent }}</div>
+            <div class="stat-label">Absent Today</div>
+        </div>
+    </div>
+</div>
+
+<!-- ── Quick Actions ── -->
+<div class="quick-actions">
+    <h2>Quick Actions</h2>
+    <div class="action-cards">
+        <a href="{{ url_for('attendance.take') }}" class="action-card">
+            <div class="action-icon">🎥</div>
+            <div class="action-label">Take Attendance</div>
+            <div class="action-desc">Use face recognition to mark attendance</div>
+        </a>
+        <a href="{{ url_for('teacher.reports') }}" class="action-card">
+            <div class="action-icon">📊</div>
+            <div class="action-label">View Reports</div>
+            <div class="action-desc">Daily, weekly and monthly reports</div>
+        </a>
+        <a href="{{ url_for('teacher.students') }}" class="action-card">
+            <div class="action-icon">👥</div>
+            <div class="action-label">Manage Students</div>
+            <div class="action-desc">View all registered students</div>
+        </a>
+        <a href="{{ url_for('attendance.history') }}" class="action-card">
+            <div class="action-icon">📅</div>
+            <div class="action-label">Attendance History</div>
+            <div class="action-desc">Browse all attendance records</div>
+        </a>
+        <a href="{{ url_for('teacher.data_management') }}" class="action-card">
+            <div class="action-icon">🗄️</div>
+            <div class="action-label">Data Management</div>
+            <div class="action-desc">Delete student and attendance data</div>
+        </a>
+    </div>
+</div>
+
+<!-- ── CHART 1: Attendance Trends (Line) ── -->
+<div class="card">
+    <div class="card-header">
+        <h2>📈 Attendance Trends</h2>
+        <div class="chart-tabs" id="trendTabs">
+            <button class="chart-tab active" onclick="loadTrendChart('weekly', this)">Weekly</button>
+            <button class="chart-tab"        onclick="loadTrendChart('monthly', this)">Monthly</button>
+        </div>
+    </div>
+    <div class="card-body">
+        <canvas id="trendChart" height="80"></canvas>
+    </div>
+</div>
+
+<!-- ── CHART 2: Student-wise Attendance Analysis ── -->
+<div class="card">
+    <div class="card-header">
+        <h2>👤 Student-wise Attendance Analysis</h2>
+        <div class="chart-tabs" id="studentTabs">
+            <button class="chart-tab active" id="studentBarBtn" onclick="loadStudentChart('bar', this)">Bar Chart</button>
+            <button class="chart-tab"                           onclick="loadStudentChart('pie', this)">Pie Chart</button>
+        </div>
+    </div>
+    <div class="card-body">
+        <canvas id="studentChart" height="90"></canvas>
+    </div>
+</div>
+
+<!-- ── CHART 3: Subject-wise Attendance Breakdown ── -->
+<div class="card">
+    <div class="card-header">
+        <h2>📚 Subject-wise Attendance Breakdown</h2>
+        <div class="chart-tabs" id="subjectTabs">
+            <button class="chart-tab active" onclick="loadSubjectChart('pie', this)">Pie Chart</button>
+            <button class="chart-tab"        onclick="loadSubjectChart('bar', this)">Bar Chart</button>
+        </div>
+    </div>
+    <div class="card-body">
+        <canvas id="subjectChart" height="90"></canvas>
+    </div>
+</div>
+
+<!-- ── Registered Students Table ── -->
+<div class="card">
+    <div class="card-header">
+        <h2>👥 Registered Students</h2>
+        <a href="{{ url_for('teacher.students') }}" style="font-size:0.9em;color:#6366f1;">View All →</a>
+    </div>
+    <div class="card-body">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Course</th>
+                    <th>Year</th>
+                    <th>Attendance %</th>
+                    <th>Present</th>
+                    <th>Absent</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for s in student_stats %}
+                <tr>
+                    <td><strong>{{ s.name }}</strong></td>
+                    <td><span class="badge badge-blue">{{ s.course }}</span></td>
+                    <td>{{ s.year }}</td>
+                    <td>
+                        <span class="badge {% if s.percentage >= 75 %}badge-green{% elif s.percentage >= 60 %}badge-yellow{% else %}badge-red{% endif %}">
+                            {{ s.percentage }}%
+                        </span>
+                    </td>
+                    <td>{{ s.present }}</td>
+                    <td>{{ s.absent }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- ── Subjects Table ── -->
+<div class="card">
+    <div class="card-header"><h2>📚 Subjects</h2></div>
+    <div class="card-body">
+        <table class="data-table">
+            <thead>
+                <tr><th>Subject</th><th>Course</th><th>Year</th><th>Teacher</th></tr>
+            </thead>
+            <tbody>
+                {% for sub in subjects %}
+                <tr>
+                    <td>{{ sub.name }}</td>
+                    <td><span class="badge badge-blue">{{ sub.course }}</span></td>
+                    <td>{{ sub.year }}</td>
+                    <td>{{ sub.teacher_name }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// ── shared state ──────────────────────────────────────────────
+let trendChart   = null;
+let studentChart = null;
+let subjectChart = null;
+let cachedData   = {};   // keyed by 'weekly' / 'monthly'
+
+const COLORS = ['#6366f1','#10b981','#f59e0b','#ef4444','#8b5cf6',
+                '#06b6d4','#84cc16','#f97316','#ec4899','#14b8a6'];
+
+// ── data fetcher ──────────────────────────────────────────────
+async function fetchData(type) {
+    if (cachedData[type]) return cachedData[type];
+    const res  = await fetch(`/teacher/api/chart-data?type=${type}`);
+    const data = await res.json();
+    cachedData[type] = data;
+    return data;
+}
+
+// ── helper: set active tab within a specific tab group ────────
+function setActiveTab(clickedBtn, groupId) {
+    document.querySelectorAll(`#${groupId} .chart-tab`)
+            .forEach(t => t.classList.remove('active'));
+    clickedBtn.classList.add('active');
+}
+
+// ═══════════════════════════════════════════════════════════════
+// CHART 1 — Attendance Trends (line chart)
+// ═══════════════════════════════════════════════════════════════
+async function loadTrendChart(type, btn) {
+    if (btn) setActiveTab(btn, 'trendTabs');
+
+    const data   = await fetchData(type);
+    const labels = Object.keys(data.daily).sort();
+    const present = labels.map(d => data.daily[d].present || 0);
+    const absent  = labels.map(d => data.daily[d].absent  || 0);
+
+    if (trendChart) trendChart.destroy();
+    trendChart = new Chart(document.getElementById('trendChart'), {
+        type: 'line',
+        data: {
+            labels,
+            datasets: [
+                {
+                    label: 'Present',
+                    data: present,
+                    borderColor: '#10b981',
+                    backgroundColor: 'rgba(16,185,129,0.12)',
+                    tension: 0.4,
+                    fill: true,
+                    pointRadius: 5,
+                    pointHoverRadius: 7
+                },
+                {
+                    label: 'Absent',
+                    data: absent,
+                    borderColor: '#ef4444',
+                    backgroundColor: 'rgba(239,68,68,0.12)',
+                    tension: 0.4,
+                    fill: true,
+                    pointRadius: 5,
+                    pointHoverRadius: 7
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+                legend: { position: 'top' },
+                tooltip: { callbacks: { title: items => 'Date: ' + items[0].label } }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    ticks: { stepSize: 1 },
+                    title: { display: true, text: 'Number of Students' }
+                },
+                x: { title: { display: true, text: 'Date' } }
+            }
+        }
+    });
+}
+
+// ═══════════════════════════════════════════════════════════════
+// CHART 2 — Student-wise Attendance Analysis (bar / pie)
+// ═══════════════════════════════════════════════════════════════
+async function loadStudentChart(chartType, btn) {
+    if (btn) setActiveTab(btn, 'studentTabs');
+
+    const data       = await fetchData('monthly');
+    const students   = data.students || [];
+    const names      = students.map(s => s.name);
+    const percentages = students.map(s => s.percentage);
+    const bgColors   = names.map((_, i) => COLORS[i % COLORS.length]);
+
+    if (studentChart) studentChart.destroy();
+
+    if (chartType === 'bar') {
+        studentChart = new Chart(document.getElementById('studentChart'), {
+            type: 'bar',
+            data: {
+                labels: names,
+                datasets: [{
+                    label: 'Attendance %',
+                    data: percentages,
+                    backgroundColor: bgColors,
+                    borderRadius: 6,
+                    borderSkipped: false
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: ctx => ` ${ctx.raw}% attendance`
+                        }
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        max: 100,
+                        ticks: { callback: v => v + '%' },
+                        title: { display: true, text: 'Attendance %' }
+                    },
+                    x: { title: { display: true, text: 'Student' } }
+                }
+            }
+        });
+    } else {
+        studentChart = new Chart(document.getElementById('studentChart'), {
+            type: 'pie',
+            data: {
+                labels: names,
+                datasets: [{
+                    data: percentages,
+                    backgroundColor: bgColors,
+                    borderWidth: 2,
+                    hoverOffset: 10
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: {
+                    legend: { position: 'right' },
+                    tooltip: {
+                        callbacks: { label: ctx => ` ${ctx.label}: ${ctx.raw}% attendance` }
+                    }
+                }
+            }
+        });
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// CHART 3 — Subject-wise Attendance Breakdown (pie / bar)
+// ═══════════════════════════════════════════════════════════════
+async function loadSubjectChart(chartType, btn) {
+    if (btn) setActiveTab(btn, 'subjectTabs');
+
+    const data     = await fetchData('monthly');
+    const subjects = data.subjects || {};
+    const labels   = Object.keys(subjects);
+    const present  = labels.map(s => subjects[s].present || 0);
+    const absent   = labels.map(s => subjects[s].absent  || 0);
+    const totals   = labels.map((s, i) => present[i] + absent[i]);
+    const pcts     = labels.map((s, i) => totals[i] > 0
+                        ? Math.round(present[i] / totals[i] * 100) : 0);
+    const bgColors = labels.map((_, i) => COLORS[i % COLORS.length]);
+
+    if (subjectChart) subjectChart.destroy();
+
+    if (chartType === 'pie') {
+        subjectChart = new Chart(document.getElementById('subjectChart'), {
+            type: 'doughnut',
+            data: {
+                labels,
+                datasets: [{
+                    data: pcts,
+                    backgroundColor: bgColors,
+                    borderWidth: 2,
+                    hoverOffset: 10
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: {
+                    legend: { position: 'right' },
+                    tooltip: {
+                        callbacks: {
+                            label: ctx => ` ${ctx.label}: ${ctx.raw}% attendance rate`
+                        }
+                    }
+                }
+            }
+        });
+    } else {
+        subjectChart = new Chart(document.getElementById('subjectChart'), {
+            type: 'bar',
+            data: {
+                labels,
+                datasets: [
+                    {
+                        label: 'Present',
+                        data: present,
+                        backgroundColor: '#10b981',
+                        borderRadius: 4
+                    },
+                    {
+                        label: 'Absent',
+                        data: absent,
+                        backgroundColor: '#ef4444',
+                        borderRadius: 4
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                interaction: { mode: 'index', intersect: false },
+                plugins: { legend: { position: 'top' } },
+                scales: {
+                    x: { stacked: false, title: { display: true, text: 'Subject' } },
+                    y: { beginAtZero: true, ticks: { stepSize: 1 },
+                         title: { display: true, text: 'Number of Students' } }
+                }
+            }
+        });
+    }
+}
+
+// ── initial load ──────────────────────────────────────────────
+loadTrendChart('weekly', null);
+loadStudentChart('bar',  document.getElementById('studentBarBtn'));
+loadSubjectChart('pie',  document.querySelector('#subjectTabs .chart-tab'));
+</script>
+{% endblock %}

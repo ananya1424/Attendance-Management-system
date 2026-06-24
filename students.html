@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}Students{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1>👥 Registered Students</h1>
+    <p>All students enrolled in the system</p>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <h2>Students List</h2>
+        <div style="display:flex;gap:10px;align-items:center;">
+            <input type="text" id="search" placeholder="Search students..." onkeyup="filterTable()" class="search-input">
+            <a href="{{ url_for('teacher.data_management') }}" class="btn btn-danger" style="white-space:nowrap;">
+                🗑️ Data Management
+            </a>
+        </div>
+    </div>
+    <div class="card-body">
+        <table class="data-table" id="students-table">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Course</th>
+                    <th>Year</th>
+                    <th>Face Registered</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for s in students %}
+                <tr>
+                    <td>{{ s.id }}</td>
+                    <td><strong>{{ s.name }}</strong></td>
+                    <td>{{ s.email }}</td>
+                    <td><span class="badge badge-blue">{{ s.course }}</span></td>
+                    <td>{{ s.year }}</td>
+                    <td>
+                        {% if s.face_registered %}
+                            <span class="badge badge-green">✅ Registered</span>
+                        {% else %}
+                            <span class="badge badge-red">❌ Not Registered</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <button class="btn btn-danger btn-sm"
+                                onclick="confirmDelete({{ s.id }}, '{{ s.name }}')">
+                            🗑️ Delete
+                        </button>
+                        <form id="delete-form-{{ s.id }}"
+                              action="{{ url_for('teacher.delete_student', student_id=s.id) }}"
+                              method="POST" style="display:none;"></form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Confirmation Modal -->
+<div id="deleteModal" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:9999;align-items:center;justify-content:center;">
+    <div style="background:#fff;border-radius:12px;padding:32px;max-width:420px;width:90%;box-shadow:0 20px 60px rgba(0,0,0,0.3);">
+        <h3 style="margin-top:0;color:#ef4444;">⚠️ Confirm Delete</h3>
+        <p id="deleteMessage" style="color:#374151;"></p>
+        <p style="color:#6b7280;font-size:0.9em;">This will also delete all attendance records for this student. <strong>This action cannot be undone.</strong></p>
+        <div style="display:flex;gap:12px;margin-top:20px;justify-content:flex-end;">
+            <button onclick="closeModal()" class="btn" style="background:#e5e7eb;color:#374151;">Cancel</button>
+            <button id="confirmBtn" class="btn btn-danger">Yes, Delete</button>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+let pendingFormId = null;
+
+function confirmDelete(studentId, studentName) {
+    pendingFormId = 'delete-form-' + studentId;
+    document.getElementById('deleteMessage').textContent =
+        `Are you sure you want to delete student "${studentName}"?`;
+    const modal = document.getElementById('deleteModal');
+    modal.style.display = 'flex';
+    document.getElementById('confirmBtn').onclick = function() {
+        document.getElementById(pendingFormId).submit();
+    };
+}
+
+function closeModal() {
+    document.getElementById('deleteModal').style.display = 'none';
+    pendingFormId = null;
+}
+
+// Close on outside click
+document.getElementById('deleteModal').addEventListener('click', function(e) {
+    if (e.target === this) closeModal();
+});
+
+function filterTable() {
+    const q = document.getElementById('search').value.toLowerCase();
+    document.querySelectorAll('#students-table tbody tr').forEach(row => {
+        row.style.display = row.textContent.toLowerCase().includes(q) ? '' : 'none';
+    });
+}
+</script>
+{% endblock %}

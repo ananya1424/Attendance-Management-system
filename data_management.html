@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block title %}Data Management{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1>🗄️ Data Management</h1>
+    <p>Manage and clean system data — use with caution</p>
+</div>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+        {% for category, message in messages %}
+        <div class="alert alert-{{ 'success' if category == 'success' else 'danger' }}" style="margin-bottom:16px;">
+            {{ message }}
+        </div>
+        {% endfor %}
+    {% endif %}
+{% endwith %}
+
+<!-- Stats Overview -->
+<div class="stats-grid" style="margin-bottom:24px;">
+    <div class="stat-card stat-blue">
+        <div class="stat-icon">👥</div>
+        <div class="stat-info">
+            <div class="stat-value">{{ total_students }}</div>
+            <div class="stat-label">Total Students</div>
+        </div>
+    </div>
+    <div class="stat-card stat-purple">
+        <div class="stat-icon">📋</div>
+        <div class="stat-info">
+            <div class="stat-value">{{ total_attendance }}</div>
+            <div class="stat-label">Attendance Records</div>
+        </div>
+    </div>
+</div>
+
+<!-- Delete Attendance Records -->
+<div class="card" style="margin-bottom:24px;">
+    <div class="card-header">
+        <h2>🗑️ Delete Attendance Records</h2>
+    </div>
+    <div class="card-body">
+        <p style="color:#374151;margin-bottom:16px;">
+            This will permanently delete <strong>all {{ total_attendance }} attendance records</strong>.
+            Student accounts will <strong>not</strong> be affected.
+        </p>
+        <form method="POST" action="{{ url_for('teacher.delete_attendance') }}" id="deleteAttendanceForm">
+            <div style="margin-bottom:12px;">
+                <label style="display:block;margin-bottom:6px;font-weight:600;color:#374151;">
+                    Type <code style="background:#fee2e2;color:#ef4444;padding:2px 6px;border-radius:4px;">DELETE</code> to confirm:
+                </label>
+                <input type="text" name="confirm" id="attendanceConfirm" placeholder="Type DELETE here"
+                       style="padding:10px 14px;border:2px solid #e5e7eb;border-radius:8px;width:260px;font-size:1rem;"
+                       oninput="toggleBtn('attendanceConfirm', 'deleteAttendanceBtn', 'DELETE')">
+            </div>
+            <button type="button" id="deleteAttendanceBtn" class="btn btn-danger" disabled
+                    onclick="submitWithConfirm('deleteAttendanceForm', 'Delete all attendance records? This cannot be undone.')">
+                🗑️ Delete All Attendance Records
+            </button>
+        </form>
+    </div>
+</div>
+
+<!-- Delete All Students -->
+<div class="card" style="margin-bottom:24px;border:2px solid #fca5a5;">
+    <div class="card-header" style="background:#fef2f2;">
+        <h2 style="color:#ef4444;">⚠️ Delete All Students & Attendance</h2>
+    </div>
+    <div class="card-body">
+        <p style="color:#374151;margin-bottom:16px;">
+            This will permanently delete <strong>all {{ total_students }} students</strong> and
+            <strong>all {{ total_attendance }} attendance records</strong>. This action <strong>cannot be undone</strong>.
+        </p>
+        <form method="POST" action="{{ url_for('teacher.delete_all_students') }}" id="deleteAllForm">
+            <div style="margin-bottom:12px;">
+                <label style="display:block;margin-bottom:6px;font-weight:600;color:#374151;">
+                    Type <code style="background:#fee2e2;color:#ef4444;padding:2px 6px;border-radius:4px;">DELETE ALL</code> to confirm:
+                </label>
+                <input type="text" name="confirm" id="allConfirm" placeholder="Type DELETE ALL here"
+                       style="padding:10px 14px;border:2px solid #e5e7eb;border-radius:8px;width:280px;font-size:1rem;"
+                       oninput="toggleBtn('allConfirm', 'deleteAllBtn', 'DELETE ALL')">
+            </div>
+            <button type="button" id="deleteAllBtn" class="btn btn-danger" disabled
+                    onclick="submitWithConfirm('deleteAllForm', 'Delete ALL students and attendance? This cannot be undone!')">
+                ⚠️ Delete All Students & Attendance
+            </button>
+        </form>
+    </div>
+</div>
+
+<div style="margin-top:8px;">
+    <a href="{{ url_for('teacher.students') }}" class="btn" style="background:#e5e7eb;color:#374151;">
+        ← Back to Students
+    </a>
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+function toggleBtn(inputId, btnId, requiredText) {
+    const val = document.getElementById(inputId).value.trim();
+    document.getElementById(btnId).disabled = (val !== requiredText);
+}
+
+function submitWithConfirm(formId, message) {
+    if (confirm(message)) {
+        document.getElementById(formId).submit();
+    }
+}
+</script>
+{% endblock %}

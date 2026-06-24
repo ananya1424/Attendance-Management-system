@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+{% block title %}Register Face{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1>📸 Register Your Face</h1>
+    <p>We need 3 face samples for accurate recognition. Look directly at the camera.</p>
+</div>
+
+<div class="card face-reg-card">
+    <div class="card-body">
+        <div class="webcam-container">
+            <video id="video" autoplay playsinline></video>
+            <canvas id="canvas" style="display:none"></canvas>
+            <div id="face-overlay" class="face-overlay"></div>
+        </div>
+
+        <div class="capture-progress">
+            <div class="progress-label">Samples captured: <span id="sample-count">0</span> / 3</div>
+            <div class="progress-bar-container">
+                <div class="progress-bar bg-blue" id="sample-progress" style="width:0%"></div>
+            </div>
+        </div>
+
+        <div class="thumbnail-grid" id="thumbnails"></div>
+
+        <div class="btn-row">
+            <button id="start-btn" class="btn-primary" onclick="startCamera()">📷 Start Camera</button>
+            <button id="capture-btn" class="btn-secondary" onclick="captureFrame()" disabled>📸 Capture Sample</button>
+            <button id="auto-btn" class="btn-secondary" onclick="startAutoCapture()" disabled>🔄 Auto-Capture</button>
+            <button id="save-btn" class="btn-success" onclick="saveFace()" disabled>✅ Save & Register</button>
+        </div>
+
+        <div id="status-msg" class="status-msg"></div>
+
+        <div class="face-tips">
+            <h3>💡 Tips for best results:</h3>
+            <ul>
+                <li>Ensure good lighting on your face</li>
+                <li>Look directly at the camera</li>
+                <li>Slightly turn your head between captures</li>
+                <li>Remove glasses if possible</li>
+                <li>Keep your face clearly visible</li>
+            </ul>
+        </div>
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+let stream = null;
+let capturedImages = [];
+const MAX_SAMPLES = 3;
+
+async function startCamera() {
+    try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' } });
+        document.getElementById('video').srcObject = stream;
+        document.getElementById('capture-btn').disabled = false;
+        document.getElementById('auto-btn').disabled = false;
+        document.getElementById('start-btn').disabled = true;
+        setStatus('Camera started. Position your face in the frame.', 'info');
+    } catch(e) {
+        setStatus('Camera access denied: ' + e.message, 'error');
+    }
+}
+
+function captureFrame() {
+    if (capturedImages.length >= MAX_SAMPLES) {
+        setStatus('Maximum samples reached. Click Save to register.', 'warning');
+        return;
+    }
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext('2d').drawImage(video, 0, 0);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+    capturedImages.push(dataUrl);
+
+    // Show thumbnail
+    const thumb = document.createElement('img');
+    thumb.src = dataUrl;
+    thumb.className = 'thumb';
+    document.getElementById('thumbnails').appendChild(thumb);
+
+    updateProgress();
+
+    if (capturedImages.length >= MAX_SAMPLES) {
+        document.getElementById('save-btn').disabled = false;
+        setStatus('✅ All samples captured! Click "Save & Register" to complete.', 'success');
+    }
+}
+
+let autoInterval = null;
+function startAutoCapture() {
+    if (autoInterval) {
+        clearInterval(autoInterval);
+        autoInterval = null;
+        document.getElementById('auto-btn').textContent = '🔄 Auto-Capture';
+        return;
+    }
+    document.getElementById('auto-btn').textContent = '⏹ Stop Auto';
+    autoInterval = setInterval(() => {
+        if (capturedImages.length >= MAX_SAMPLES) {
+            clearInterval(autoInterval);
+            autoInterval = null;
+            document.getElementById('auto-btn').textContent = '🔄 Auto-Capture';
+        } else {
+            captureFrame();
+        }
+    }, 800);
+}
+
+function updateProgress() {
+    const count = capturedImages.length;
+    document.getElementById('sample-count').textContent = count;
+    document.getElementById('sample-progress').style.width = (count / MAX_SAMPLES * 100) + '%';
+}
+
+async function saveFace() {
+    if (capturedImages.length < 3) {
+        setStatus('Please capture at least 3 samples.', 'error');
+        return;
+    }
+    setStatus('Saving face data...', 'info');
+    document.getElementById('save-btn').disabled = true;
+
+    try {
+        const response = await fetch('/student/save-face', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ images: capturedImages })
+        });
+        const result = await response.json();
+        if (result.success) {
+            setStatus('✅ ' + result.message, 'success');
+            setTimeout(() => window.location.href = '/student/dashboard', 2000);
+        } else {
+            setStatus('❌ ' + result.message, 'error');
+            document.getElementById('save-btn').disabled = false;
+        }
+    } catch(e) {
+        setStatus('Error: ' + e.message, 'error');
+        document.getElementById('save-btn').disabled = false;
+    }
+}
+
+function setStatus(msg, type) {
+    const el = document.getElementById('status-msg');
+    el.textContent = msg;
+    el.className = 'status-msg status-' + type;
+}
+</script>
+{% endblock %}

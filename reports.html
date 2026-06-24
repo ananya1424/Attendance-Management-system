@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% block title %}Reports{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1>📊 Attendance Reports</h1>
+    <p>Filter and analyze attendance data</p>
+</div>
+
+<!-- Filters -->
+<div class="card">
+    <div class="card-body">
+        <form method="GET" class="filter-form">
+            <div class="filter-row">
+                <div class="form-group">
+                    <label>Report Type</label>
+                    <select name="type" onchange="this.form.submit()">
+                        <option value="daily" {% if report_type=='daily' %}selected{% endif %}>Daily</option>
+                        <option value="weekly" {% if report_type=='weekly' %}selected{% endif %}>Weekly</option>
+                        <option value="monthly" {% if report_type=='monthly' %}selected{% endif %}>Monthly</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Course</label>
+                    <select name="course">
+                        <option value="">All Courses</option>
+                        {% for c in ['BCA','BSc','BCom','BBA','BVA'] %}
+                        <option value="{{ c }}" {% if course_filter==c %}selected{% endif %}>{{ c }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Year</label>
+                    <select name="year">
+                        <option value="">All Years</option>
+                        {% for y in ['1st','2nd','3rd'] %}
+                        <option value="{{ y }}" {% if year_filter==y %}selected{% endif %}>{{ y }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Subject</label>
+                    <select name="subject">
+                        <option value="">All Subjects</option>
+                        {% for s in subject_names %}
+                        <option value="{{ s }}" {% if subject_filter==s %}selected{% endif %}>{{ s }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group filter-btn-group">
+                    <label>&nbsp;</label>
+                    <button type="submit" class="btn-primary">Apply Filters</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Summary Stats -->
+<div class="stats-grid">
+    <div class="stat-card stat-blue">
+        <div class="stat-icon">📋</div>
+        <div class="stat-info">
+            <div class="stat-value">{{ total_records }}</div>
+            <div class="stat-label">Total Records</div>
+        </div>
+    </div>
+    <div class="stat-card stat-green">
+        <div class="stat-icon">✅</div>
+        <div class="stat-info">
+            <div class="stat-value">{{ total_present }}</div>
+            <div class="stat-label">Present</div>
+        </div>
+    </div>
+    <div class="stat-card stat-red">
+        <div class="stat-icon">❌</div>
+        <div class="stat-info">
+            <div class="stat-value">{{ total_absent }}</div>
+            <div class="stat-label">Absent</div>
+        </div>
+    </div>
+    <div class="stat-card stat-purple">
+        <div class="stat-icon">📊</div>
+        <div class="stat-info">
+            <div class="stat-value">{{ ((total_present / total_records * 100) | round(1)) if total_records > 0 else 0 }}%</div>
+            <div class="stat-label">Overall Rate</div>
+        </div>
+    </div>
+</div>
+
+<!-- Chart -->
+<div class="card">
+    <div class="card-header"><h2>📈 Visual Report</h2></div>
+    <div class="card-body charts-grid">
+        <canvas id="barChart" height="120"></canvas>
+        <canvas id="pieChart" height="120"></canvas>
+    </div>
+</div>
+
+<!-- Student-wise table -->
+<div class="card">
+    <div class="card-header"><h2>👥 Student-wise Breakdown</h2></div>
+    <div class="card-body">
+        {% if student_stats %}
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Student</th>
+                    <th>Course</th>
+                    <th>Year</th>
+                    <th>Total</th>
+                    <th>Present</th>
+                    <th>Absent</th>
+                    <th>Attendance %</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for s in student_stats %}
+                <tr>
+                    <td><strong>{{ s.name }}</strong></td>
+                    <td><span class="badge badge-blue">{{ s.course }}</span></td>
+                    <td>{{ s.year }}</td>
+                    <td>{{ s.total }}</td>
+                    <td class="text-green">{{ s.present }}</td>
+                    <td class="text-red">{{ s.absent }}</td>
+                    <td>
+                        <div class="inline-progress">
+                            <div class="progress-bar-container small">
+                                <div class="progress-bar {% if s.percentage >= 75 %}bg-green{% elif s.percentage >= 60 %}bg-yellow{% else %}bg-red{% endif %}"
+                                     style="width: {{ s.percentage }}%"></div>
+                            </div>
+                            <span class="{% if s.percentage >= 75 %}text-green{% elif s.percentage >= 60 %}text-yellow{% else %}text-red{% endif %}">
+                                {{ s.percentage }}%
+                            </span>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <div class="empty-state"><p>No data for the selected filters.</p></div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const presentCount = {{ total_present }};
+const absentCount = {{ total_absent }};
+const studentNames = {{ student_stats | map(attribute='name') | list | tojson }};
+const presentData = {{ student_stats | map(attribute='present') | list | tojson }};
+const absentData = {{ student_stats | map(attribute='absent') | list | tojson }};
+
+new Chart(document.getElementById('barChart'), {
+    type: 'bar',
+    data: {
+        labels: studentNames,
+        datasets: [
+            { label: 'Present', data: presentData, backgroundColor: '#10b981', borderRadius: 4 },
+            { label: 'Absent', data: absentData, backgroundColor: '#ef4444', borderRadius: 4 }
+        ]
+    },
+    options: { responsive: true, plugins: { legend: { position: 'top' } }, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
+});
+
+new Chart(document.getElementById('pieChart'), {
+    type: 'doughnut',
+    data: {
+        labels: ['Present', 'Absent'],
+        datasets: [{ data: [presentCount, absentCount], backgroundColor: ['#10b981','#ef4444'], hoverOffset: 4 }]
+    },
+    options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+});
+</script>
+{% endblock %}

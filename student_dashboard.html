@@ -1,0 +1,202 @@
+{% extends "base.html" %}
+{% block title %}My Attendance{% endblock %}
+{% block content %}
+<div class="page-header" style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:.8rem;">
+    <div>
+        <h1>👩‍🎓 My Attendance</h1>
+        <p>Welcome, {{ current_user.name }} — {{ current_user.course }} {{ current_user.year }} Year</p>
+    </div>
+    <a href="{{ url_for('auth.change_password') }}"
+       style="display:inline-flex; align-items:center; gap:.4rem; padding:.55rem 1.1rem; background:#6366f1; color:#fff; border-radius:8px; text-decoration:none; font-size:.9rem; font-weight:600; white-space:nowrap;">
+        🔒 Change Password
+    </a>
+</div>
+
+<div class="stats-grid">
+    <div class="stat-card stat-blue">
+        <div class="stat-icon">📚</div>
+        <div class="stat-info">
+            <div class="stat-value">{{ total_classes }}</div>
+            <div class="stat-label">Total Classes</div>
+        </div>
+    </div>
+    <div class="stat-card stat-green">
+        <div class="stat-icon">✅</div>
+        <div class="stat-info">
+            <div class="stat-value">{{ total_present }}</div>
+            <div class="stat-label">Present</div>
+        </div>
+    </div>
+    <div class="stat-card stat-red">
+        <div class="stat-icon">❌</div>
+        <div class="stat-info">
+            <div class="stat-value">{{ total_absent }}</div>
+            <div class="stat-label">Absent</div>
+        </div>
+    </div>
+    <div class="stat-card {% if overall_pct >= 75 %}stat-green{% elif overall_pct >= 60 %}stat-yellow{% else %}stat-red{% endif %}">
+        <div class="stat-icon">📊</div>
+        <div class="stat-info">
+            <div class="stat-value">{{ overall_pct }}%</div>
+            <div class="stat-label">Overall Attendance</div>
+        </div>
+    </div>
+</div>
+
+{% if overall_pct < 75 and total_classes > 0 %}
+<div class="alert alert-warning">
+    ⚠️ Your attendance is below 75%. Please attend more classes to avoid academic issues.
+</div>
+{% endif %}
+
+{% if not current_user.face_registered %}
+<div class="alert alert-info">
+    📸 You haven't registered your face yet. <a href="{{ url_for('student.register_face') }}">Register now</a> to be recognized during attendance.
+</div>
+{% endif %}
+
+<!-- Subject-wise attendance -->
+<div class="card">
+    <div class="card-header">
+        <h2>📚 Subject-wise Attendance</h2>
+    </div>
+    <div class="card-body">
+        {% if subject_stats %}
+            {% for subject, stats in subject_stats.items() %}
+            <div class="subject-row">
+                <div class="subject-info">
+                    <span class="subject-name">{{ subject }}</span>
+                    <span class="subject-counts">{{ stats.present }}/{{ stats.total }} classes</span>
+                </div>
+                <div class="progress-bar-container">
+                    <div class="progress-bar {% if stats.percentage >= 75 %}bg-green{% elif stats.percentage >= 60 %}bg-yellow{% else %}bg-red{% endif %}"
+                         style="width: {{ stats.percentage }}%"></div>
+                </div>
+                <div class="subject-pct {% if stats.percentage >= 75 %}text-green{% elif stats.percentage >= 60 %}text-yellow{% else %}text-red{% endif %}">
+                    {{ stats.percentage }}%
+                </div>
+            </div>
+            {% endfor %}
+        {% else %}
+            <div class="empty-state">
+                <p>📭 No attendance records yet. Your attendance will appear here once classes begin.</p>
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Chart -->
+{% if subject_stats %}
+<div class="card">
+    <div class="card-header">
+        <h2>📊 Attendance Chart</h2>
+        <div class="chart-tabs">
+            <button class="chart-tab active" onclick="switchChart('bar', this)">Bar</button>
+            <button class="chart-tab" onclick="switchChart('pie', this)">Pie</button>
+        </div>
+    </div>
+    <div class="card-body">
+        <canvas id="attendanceChart" height="100"></canvas>
+    </div>
+</div>
+{% endif %}
+
+<!-- Recent records -->
+<div class="card">
+    <div class="card-header"><h2>🕒 Recent Attendance Records</h2></div>
+    <div class="card-body">
+        {% if records %}
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Subject</th>
+                    <th>Time</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for rec in records %}
+                <tr>
+                    <td>{{ rec.date.strftime('%b %d, %Y') }}</td>
+                    <td>{{ rec.subject_name }}</td>
+                    <td>{{ rec.time.strftime('%I:%M %p') if rec.time else '—' }}</td>
+                    <td><span class="badge {{ 'badge-green' if rec.status == 'Present' else 'badge-red' }}">{{ rec.status }}</span></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+            <div class="empty-state"><p>No records yet.</p></div>
+        {% endif %}
+    </div>
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+{% if subject_stats %}
+const subjects = {{ subject_stats.keys() | list | tojson }};
+const presentData = [{% for s, d in subject_stats.items() %}{{ d.present }},{% endfor %}];
+const absentData = [{% for s, d in subject_stats.items() %}{{ d.absent }},{% endfor %}];
+const colors = ['#6366f1','#10b981','#f59e0b','#ef4444','#8b5cf6'];
+
+let myChart = null;
+
+function switchChart(type, btn) {
+    document.querySelectorAll('.chart-tab').forEach(t => t.classList.remove('active'));
+    btn.classList.add('active');
+    buildChart(type);
+}
+
+function buildChart(type) {
+    if (myChart) myChart.destroy();
+    const ctx = document.getElementById('attendanceChart');
+
+    if (type === 'bar') {
+        myChart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: subjects,
+                datasets: [
+                    { label: 'Present', data: presentData, backgroundColor: '#10b981', borderRadius: 6 },
+                    { label: 'Absent',  data: absentData,  backgroundColor: '#ef4444', borderRadius: 6 }
+                ]
+            },
+            options: {
+                responsive: true,
+                plugins: { legend: { position: 'top' } },
+                scales: { x: { stacked: false }, y: { beginAtZero: true, ticks: { stepSize: 1 } } }
+            }
+        });
+    } else {
+        // Pie chart showing % present per subject
+        const percentages = presentData.map((p, i) => {
+            const total = p + absentData[i];
+            return total > 0 ? Math.round(p / total * 100) : 0;
+        });
+        myChart = new Chart(ctx, {
+            type: 'pie',
+            data: {
+                labels: subjects,
+                datasets: [{
+                    data: percentages,
+                    backgroundColor: colors,
+                    borderWidth: 2
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: {
+                    legend: { position: 'right' },
+                    tooltip: { callbacks: { label: ctx => ` ${ctx.label}: ${ctx.raw}% attendance` } }
+                }
+            }
+        });
+    }
+}
+
+buildChart('bar');
+{% endif %}
+</script>
+{% endblock %}

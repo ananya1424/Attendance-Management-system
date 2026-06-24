@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}AMS{% endblock %} — Attendance Management System</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    {% if current_user.is_authenticated %}
+    <nav class="navbar">
+        <div class="nav-brand">
+            <span class="brand-icon">🎓</span>
+            <span class="brand-text">AMS</span>
+        </div>
+        <div class="nav-links">
+            {% if current_user.role == 'teacher' %}
+                <a href="{{ url_for('teacher.dashboard') }}" class="nav-link {% if request.endpoint == 'teacher.dashboard' %}active{% endif %}">Dashboard</a>
+                <a href="{{ url_for('attendance.take') }}" class="nav-link {% if request.endpoint == 'attendance.take' %}active{% endif %}">Take Attendance</a>
+                <a href="{{ url_for('teacher.reports') }}" class="nav-link {% if request.endpoint == 'teacher.reports' %}active{% endif %}">Reports</a>
+                <a href="{{ url_for('teacher.students') }}" class="nav-link {% if request.endpoint == 'teacher.students' %}active{% endif %}">Students</a>
+                <a href="{{ url_for('attendance.history') }}" class="nav-link {% if request.endpoint == 'attendance.history' %}active{% endif %}">History</a>
+            {% else %}
+                <a href="{{ url_for('student.dashboard') }}" class="nav-link {% if request.endpoint == 'student.dashboard' %}active{% endif %}">My Attendance</a>
+                <a href="{{ url_for('student.register_face') }}" class="nav-link {% if request.endpoint == 'student.register_face' %}active{% endif %}">Register Face</a>
+            {% endif %}
+        </div>
+        <div class="nav-user">
+            <div class="user-info">
+                <span class="user-avatar">{{ current_user.name[0].upper() }}</span>
+                <span class="user-name">{{ current_user.name.split()[0] }}</span>
+                <span class="user-badge {{ current_user.role }}">{{ current_user.role.title() }}</span>
+            </div>
+            <a href="{{ url_for('auth.logout') }}" class="btn-logout">Logout</a>
+        </div>
+    </nav>
+    {% endif %}
+
+    <main class="main-content {% if not current_user.is_authenticated %}auth-page{% endif %}">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                <div class="alerts">
+                    {% for category, message in messages %}
+                        <div class="alert alert-{{ category }}">{{ message }}</div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        {% endwith %}
+        {% block content %}{% endblock %}
+    </main>
+
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

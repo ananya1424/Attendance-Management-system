@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Login{% endblock %}
+{% block content %}
+<div class="auth-container">
+    <div class="auth-card">
+        <div class="auth-header">
+            <div class="auth-logo">🎓</div>
+            <h1>Attendance Management System</h1>
+            <p>AI-Powered Face Recognition Attendance</p>
+        </div>
+
+        <div class="role-tabs">
+            <button class="role-tab active" data-role="student" onclick="switchRole('student')">👩‍🎓 Student</button>
+            <button class="role-tab" data-role="teacher" onclick="switchRole('teacher')">👩‍🏫 Teacher</button>
+        </div>
+
+        <form method="POST" action="{{ url_for('auth.login') }}" class="auth-form">
+            <input type="hidden" name="role" id="role-input" value="student">
+
+            <div class="form-group">
+                <label>Student ID / Name / Email</label>
+                <input type="text" name="identifier" placeholder="Enter your name or email" required autocomplete="username">
+            </div>
+
+            <div class="form-group">
+                <label>Password</label>
+                <input type="password" name="password" placeholder="Enter your password" required autocomplete="current-password">
+            </div>
+
+            <button type="submit" class="btn-primary btn-full">Login</button>
+        </form>
+
+        <div class="auth-footer">
+            <p>Don't have an account? <a href="{{ url_for('auth.register') }}">Register here</a></p>
+        </div>
+
+        <div class="demo-creds">
+            <p><strong>Demo Credentials:</strong></p>
+            <p>🧑‍🏫 Teacher: <code>teacher@ams.com</code> / <code>teacher123</code></p>
+            <p>👩‍🎓 Student: <code>aditya@student.com</code> / <code>student123</code></p>
+        </div>
+    </div>
+</div>
+
+<script>
+function switchRole(role) {
+    document.getElementById('role-input').value = role;
+    document.querySelectorAll('.role-tab').forEach(t => t.classList.remove('active'));
+    document.querySelector(`[data-role="${role}"]`).classList.add('active');
+    const label = document.querySelector('label');
+    label.textContent = role === 'teacher' ? 'Teacher ID / Name / Email' : 'Student ID / Name / Email';
+}
+</script>
+{% endblock %}
